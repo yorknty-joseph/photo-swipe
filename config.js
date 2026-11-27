@@ -6,4 +6,4 @@
 //   ⚠️ 千萬不要把「用戶端密鑰 (client secret)」放進來 —— 這個 App 用不到它。
 //
 // 照片資料夾 ID 不寫在這裡:第一次打開 App 時在設定畫面貼上,存在你自己的裝置上。
-export const CLIENT_ID = 'PUT_YOUR_CLIENT_ID.apps.googleusercontent.com';
+export const CLIENT_ID = '1076368487568-565c0t45p3mhgkd74l71adkaanucsh08.apps.googleusercontent.com';
