@@ -33,7 +33,8 @@ class AuthError extends Error {}
 
 function appUrl() { return location.origin + location.pathname.replace(/[^/]*$/, ''); }
 
-function login() {
+// selectAccount=true → 讓 Google 顯示帳號選擇畫面(第一次登入、切換帳號用)
+function login(selectAccount) {
   const state = crypto.randomUUID();
   sessionStorage.setItem('ps.state', state);
   sessionStorage.setItem('ps.autoLoginAt', String(Date.now()));
@@ -41,6 +42,7 @@ function login() {
     client_id: CLIENT_ID, redirect_uri: appUrl(), response_type: 'token',
     scope: SCOPE, include_granted_scopes: 'true', state,
   });
+  if (selectAccount === true) p.set('prompt', 'select_account');
   location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + p);
 }
 
@@ -347,6 +349,8 @@ async function listUnsorted(src) {
 async function start() {
   showMsg('載入中…');
   try {
+    gapi(driveUrl('/about', { fields: 'user(emailAddress)' }))
+      .then((a) => store.set('ps.account', a.user.emailAddress)).catch(() => {});
     const id = store.get('ps.folder');
     const f = await gapi(driveUrl('/files/' + id, { fields: 'id,name,mimeType,driveId' }));
     if (f.mimeType !== FOLDER_MIME) throw new Error('這個 ID 不是資料夾,請到設定重新貼上資料夾網址。');
@@ -368,7 +372,11 @@ async function start() {
     pump();
   } catch (e) {
     if (e instanceof AuthError) return;
-    showMsg('⚠️', '載入失敗', e.message, ['重試', start]);
+    const acct = store.get('ps.account');
+    const hint = e.status === 404
+      ? `目前登入的帳號${acct ? `(${acct})` : ''}看不到這個資料夾。請確認資料夾已共用給這個帳號,或到 ⚙︎ 設定切換帳號。`
+      : e.message;
+    showMsg('⚠️', '載入失敗', hint, ['重試', start]);
   }
 }
 
@@ -667,7 +675,9 @@ function parseFolderId(s) {
 function openSettings(required) {
   $('folderInput').value = store.get('ps.folder') || '';
   $('settingsCancel').style.display = required ? 'none' : '';
-  $('signOutBtn').style.display = getToken() || store.get('ps.authed') ? '' : 'none';
+  const signedIn = getToken() || store.get('ps.authed');
+  $('signOutBtn').style.display = signedIn ? '' : 'none';
+  $('accountInfo').textContent = signedIn && store.get('ps.account') ? '目前帳號:' + store.get('ps.account') : '';
   $('settings').classList.add('on');
   setTimeout(() => $('folderInput').focus(), 50);
 }
@@ -701,7 +711,7 @@ function bindUI() {
     const t = getToken();
     if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t),
                  { method: 'POST', mode: 'no-cors' }).catch(() => {});
-    store.del('ps.token'); store.del('ps.authed');
+    store.del('ps.token'); store.del('ps.authed'); store.del('ps.account');
     location.reload();
   };
 
@@ -737,7 +747,7 @@ function bindUI() {
     if (!authErr && store.get('ps.authed') && !recent) { showMsg('登入中…'); login(); return; }
     authNeeded = true;
     updateSync();
-    showMsg('🔑', authErr || '需要登入 Google 才能讀取 Drive 裡的照片', '', ['登入 Google', login]);
+    showMsg('🔑', authErr || '需要登入 Google 才能讀取 Drive 裡的照片', '', ['登入 Google', () => login(true)]);
     return;
   }
   start();
